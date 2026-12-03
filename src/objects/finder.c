@@ -16,6 +16,8 @@ int isStrongholdBiome(int mc, int id);
 #include "../external/cubiomes/features/mineshaft.h"
 #include "../external/cubiomes/features/end_city.h"
 #include "../external/cubiomes/features/abandoned_camp.h"
+#include "../external/cubiomes/loot/loot_tables.h"
+#include "../external/cubiomes/loot/loot_table_context.h"
 
 typedef struct {
     PyObject_HEAD
@@ -775,6 +777,22 @@ static PyObject *Finder_get_end_city_pieces(FinderObject *self, PyObject *args) 
     return list;
 }
 
+static int parse_salt_config(PyObject *salt_obj, int structType, int mc, StructureSaltConfig *ssc) {
+    *ssc = (StructureSaltConfig){0};
+    if (salt_obj && salt_obj != Py_None) {
+        if (!PyDict_Check(salt_obj)) {
+            PyErr_SetString(PyExc_TypeError, "salt_config must be a dict or None");
+            return -1;
+        }
+        PyObject *gs = PyDict_GetItemString(salt_obj, "generationStep");
+        PyObject *di = PyDict_GetItemString(salt_obj, "decoratorIndex");
+        if (gs && PyLong_Check(gs)) ssc->generationStep = PyLong_AsLong(gs);
+        if (di && PyLong_Check(di)) ssc->decoratorIndex = PyLong_AsLong(di);
+        return 1;
+    }
+    return getStructureSaltConfig(structType, mc, -1, ssc);
+}
+
 static PyObject *Finder_get_structure_pieces(FinderObject *self, PyObject *args) {
     int structType;
     uint64_t seed;
@@ -792,18 +810,9 @@ static PyObject *Finder_get_structure_pieces(FinderObject *self, PyObject *args)
         Py_RETURN_NONE;
     }
 
-    StructureSaltConfig ssc = {0};
-    if (salt_obj && salt_obj != Py_None) {
-        if (!PyDict_Check(salt_obj)) {
-            PyErr_SetString(PyExc_TypeError, "salt_config must be a dict or None");
-            return NULL;
-        }
-        PyObject *gs = PyDict_GetItemString(salt_obj, "generationStep");
-        PyObject *di = PyDict_GetItemString(salt_obj, "decoratorIndex");
-        if (gs && PyLong_Check(gs)) ssc.generationStep = PyLong_AsLong(gs);
-        if (di && PyLong_Check(di)) ssc.decoratorIndex = PyLong_AsLong(di);
-    } else {
-        getStructureSaltConfig(structType, self->version, -1, &ssc);
+    StructureSaltConfig ssc;
+    if (parse_salt_config(salt_obj, structType, self->version, &ssc) < 0) {
+        return NULL;
     }
 
     StructureVariant sv = {0};
@@ -861,6 +870,138 @@ static PyObject *Finder_get_structure_pieces(FinderObject *self, PyObject *args)
     return list;
 }
 
+static PyObject *Finder_get_stronghold_loot(FinderObject *self, PyObject *args) {
+    uint64_t seed;
+    int chunkX, chunkZ;
+    PyObject *salt_obj = NULL;
+    int n = 400;
+
+    if (!PyArg_ParseTuple(args, "Kii|Oi", &seed, &chunkX, &chunkZ, &salt_obj, &n)) {
+        return NULL;
+    }
+
+    if (self->version < MC_1_13 || n <= 0) {
+        Py_RETURN_NONE;
+    }
+
+    StructureSaltConfig ssc;
+    int has_salt = parse_salt_config(salt_obj, Stronghold, self->version, &ssc);
+    if (has_salt < 0) {
+        return NULL;
+    }
+    if (!has_salt) {
+        Py_RETURN_NONE;
+    }
+
+    Piece *pieces = (Piece *)calloc(n, sizeof(Piece));
+    if (!pieces) {
+        return PyErr_NoMemory();
+    }
+
+    int count = getStrongholdLoot(pieces, n, ssc, self->version, seed, chunkX, chunkZ);
+    if (count < 0) {
+        free(pieces);
+        Py_RETURN_NONE;
+    }
+
+    PyObject *list = PyList_New(count);
+    if (!list) {
+        free(pieces);
+        return PyErr_NoMemory();
+    }
+
+    for (int i = 0; i < count; i++) {
+        PyList_SetItem(list, i, piece_to_dict(&pieces[i]));
+    }
+
+    free(pieces);
+    return list;
+}
+
+static PyObject *Finder_generate_loot(FinderObject *self, PyObject *args) {
+    const char *loot_table;
+    uint64_t loot_seed;
+
+    if (!PyArg_ParseTuple(args, "sK", &loot_table, &loot_seed)) {
+        return NULL;
+    }
+
+    LootTableContext *ltc = NULL;
+    if (!init_loot_table_name(&ltc, loot_table, self->version) || !ltc) {
+        Py_RETURN_NONE;
+    }
+
+    set_loot_seed(ltc, loot_seed);
+    generate_loot(ltc);
+
+    PyObject *list = PyList_New(ltc->generated_item_count);
+    if (!list) {
+        return PyErr_NoMemory();
+    }
+
+    for (int i = 0; i < ltc->generated_item_count; i++) {
+        ItemStack is = ltc->generated_items[i];
+        PyObject *dict = PyDict_New();
+        if (!dict) {
+            Py_DECREF(list);
+            return PyErr_NoMemory();
+        }
+
+        const char *name = get_item_name(ltc, is.item);
+        if (name) {
+            PyObject *py_name = PyUnicode_FromString(name);
+            PyDict_SetItemString(dict, "name", py_name);
+            Py_DECREF(py_name);
+        } else {
+            Py_INCREF(Py_None);
+            PyDict_SetItemString(dict, "name", Py_None);
+        }
+
+        PyObject *py_count = PyLong_FromLong(is.count);
+        PyDict_SetItemString(dict, "count", py_count);
+        Py_DECREF(py_count);
+
+        PyObject *enchants = PyList_New(is.enchantment_count);
+        for (int j = 0; j < is.enchantment_count; j++) {
+            PyObject *edict = PyDict_New();
+            const char *ename = get_enchantment_name((Enchantment)is.enchantments[j].enchantment);
+            if (ename) {
+                PyObject *py_ename = PyUnicode_FromString(ename);
+                PyDict_SetItemString(edict, "name", py_ename);
+                Py_DECREF(py_ename);
+            } else {
+                Py_INCREF(Py_None);
+                PyDict_SetItemString(edict, "name", Py_None);
+            }
+            PyObject *py_lvl = PyLong_FromLong(is.enchantments[j].level);
+            PyDict_SetItemString(edict, "level", py_lvl);
+            Py_DECREF(py_lvl);
+            PyList_SetItem(enchants, j, edict);
+        }
+        PyDict_SetItemString(dict, "enchantments", enchants);
+        Py_DECREF(enchants);
+
+        if (is.mob_effect.effect >= 0 && is.mob_effect.effect < EFFECT_NUM) {
+            PyObject *mdict = PyDict_New();
+            PyObject *py_mname = PyUnicode_FromString(MOB_EFFECTS[is.mob_effect.effect].effect_name);
+            PyObject *py_dur = PyLong_FromLong(is.mob_effect.duration);
+            PyDict_SetItemString(mdict, "name", py_mname);
+            PyDict_SetItemString(mdict, "duration", py_dur);
+            Py_DECREF(py_mname);
+            Py_DECREF(py_dur);
+            PyDict_SetItemString(dict, "mob_effect", mdict);
+            Py_DECREF(mdict);
+        } else {
+            Py_INCREF(Py_None);
+            PyDict_SetItemString(dict, "mob_effect", Py_None);
+        }
+
+        PyList_SetItem(list, i, dict);
+    }
+
+    return list;
+}
+
 static PyMemberDef Finder_members[] = {
     {NULL}  /* Sentinel */
 };
@@ -889,6 +1030,8 @@ static PyMethodDef Finder_methods[] = {
     {"get_mineshaft_pieces", (PyCFunction)Finder_get_mineshaft_pieces, METH_VARARGS, "Generates corridors and rooms for a Mineshaft"},
     {"get_end_city_pieces", (PyCFunction)Finder_get_end_city_pieces, METH_VARARGS, "Generates towers and rooms for an End City"},
     {"get_structure_pieces", (PyCFunction)Finder_get_structure_pieces, METH_VARARGS, "Generates 3D structure pieces and chest loot for a structure"},
+    {"get_stronghold_loot", (PyCFunction)Finder_get_stronghold_loot, METH_VARARGS, "Generates Stronghold pieces with chest loot and portal room eyes"},
+    {"generate_loot", (PyCFunction)Finder_generate_loot, METH_VARARGS, "Generates chest loot items from a loot table and loot seed"},
     {NULL}  /* Sentinel */
 };
 

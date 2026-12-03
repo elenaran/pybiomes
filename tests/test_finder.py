@@ -411,3 +411,55 @@ def test_get_structure_pieces(finder):
     finder_old = Finder(MC_1_21_1)
     assert finder_old.get_structure_pieces(Abandoned_Camp, seed, 0, 0) is None
 
+def test_get_stronghold_loot(finder):
+    from pybiomes.pieces import SH_PORTAL_ROOM
+    from pybiomes.versions import MC_1_12_2
+    seed = 1234567890
+
+    pieces = finder.get_stronghold_loot(seed, -33, -163)
+    assert isinstance(pieces, list)
+    assert len(pieces) == 150
+
+    chests_pieces = [p for p in pieces if p['chests']]
+    assert len(chests_pieces) == 6
+    c0 = chests_pieces[0]['chests'][0]
+    assert isinstance(c0['pos'], Pos)
+    assert c0['pos'].x == -498 and c0['pos'].z == -2630
+    assert c0['loot_table'] == 'chests/stronghold_corridor'
+    assert c0['loot_seed'] == 2051142280281447353
+
+    portal = [p for p in pieces if p['type'] == SH_PORTAL_ROOM][0]
+    assert portal['name'] == 'SHPR'
+    assert portal['additional_data'] == 0
+
+    finder_old = Finder(MC_1_12_2)
+    assert finder_old.get_stronghold_loot(seed, -33, -163) is None
+
+def test_generate_loot(finder):
+    from pybiomes.structures import Outpost
+    from pybiomes.versions import MC_1_12_2, MC_1_21_1, MC_1_21_9
+
+    dp_loot = finder.generate_loot('chests/desert_pyramid', 8141200536726219838)
+    assert isinstance(dp_loot, list)
+    assert len(dp_loot) == 6
+    assert dp_loot[0] == {'name': 'minecraft:iron_ingot', 'count': 2, 'enchantments': [], 'mob_effect': None}
+    assert dp_loot[1] == {'name': 'minecraft:emerald', 'count': 3, 'enchantments': [], 'mob_effect': None}
+
+    sh_loot = finder.generate_loot('chests/stronghold_corridor', 2051142280281447353)
+    assert isinstance(sh_loot, list)
+    assert len(sh_loot) == 3
+    assert sh_loot[0] == {'name': 'minecraft:iron_ingot', 'count': 1, 'enchantments': [], 'mob_effect': None}
+    assert sh_loot[1] == {'name': 'minecraft:bread', 'count': 3, 'enchantments': [], 'mob_effect': None}
+    assert sh_loot[2] == {'name': 'minecraft:gold_ingot', 'count': 1, 'enchantments': [], 'mob_effect': None}
+
+    finder_1219 = Finder(MC_1_21_9)
+    outpost = finder_1219.get_structure_pieces(Outpost, (-7594343816690189614) & 0xFFFFFFFFFFFFFFFF, 1344, -9872)
+    outpost_loot = finder_1219.generate_loot(outpost[0]['chests'][0]['loot_table'], outpost[0]['chests'][0]['loot_seed'])
+    assert {'name': 'minecraft:book', 'count': 1, 'enchantments': [{'name': 'fortune', 'level': 1}], 'mob_effect': None} in outpost_loot
+
+    finder_112 = Finder(MC_1_12_2)
+    assert finder_112.generate_loot('chests/desert_pyramid', 8141200536726219838) is None
+
+    finder_1211 = Finder(MC_1_21_1)
+    assert finder_1211.generate_loot('barrels/abandoned_camp_barrel', 0) is None
+
