@@ -463,3 +463,43 @@ def test_generate_loot(finder):
     finder_1211 = Finder(MC_1_21_1)
     assert finder_1211.generate_loot('barrels/abandoned_camp_barrel', 0) is None
 
+def test_get_mineshafts(finder):
+    from pybiomes.versions import MC_B1_7
+    seed = 1234567890
+
+    mineshafts = finder.get_mineshafts(seed, -10, -10, 10, 10)
+    assert isinstance(mineshafts, list)
+    assert len(mineshafts) == 1
+    assert isinstance(mineshafts[0], Pos)
+    assert mineshafts[0].x == -112 and mineshafts[0].z == -160
+
+    finder_old = Finder(MC_B1_7)
+    assert finder_old.get_mineshafts(seed, -10, -10, 10, 10) is None
+
+def test_get_house_list(finder):
+    from pybiomes.versions import MC_1_12_2, MC_B1_7
+    seed = 1234567890
+
+    finder_112 = Finder(MC_1_12_2)
+    houses = finder_112.get_house_list(seed, 16, 4)
+    assert isinstance(houses, dict)
+    assert houses == {
+        'HouseSmall': 4, 'Church': 1, 'Library': 0, 'WoodHut': 5,
+        'Butcher': 1, 'FarmLarge': 2, 'FarmSmall': 4, 'Blacksmith': 1,
+        'HouseLarge': 1,
+    }
+
+    assert finder.get_house_list(seed, 16, 4) is None
+    assert Finder(MC_B1_7).get_house_list(seed, 16, 4) is None
+
+def test_nether_fossil_has_ghast():
+    from pybiomes.versions import MC_1_21_5, MC_1_21_6
+    seed = 1234567890
+
+    finder_1216 = Finder(MC_1_21_6)
+    assert finder_1216.nether_fossil_has_ghast(0, 0, seed) is True
+    assert finder_1216.nether_fossil_has_ghast(0, 6, seed) is False
+
+    finder_old = Finder(MC_1_21_5)
+    assert finder_old.nether_fossil_has_ghast(0, 0, seed) is None
+

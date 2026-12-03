@@ -793,6 +793,32 @@ static int parse_salt_config(PyObject *salt_obj, int structType, int mc, Structu
     return getStructureSaltConfig(structType, mc, -1, ssc);
 }
 
+static int parse_structure_variant(PyObject *variant_obj, StructureVariant *sv) {
+    if (!PyDict_Check(variant_obj)) {
+        PyErr_SetString(PyExc_TypeError, "variant must be a dict or None");
+        return -1;
+    }
+    PyObject *item;
+    if ((item = PyDict_GetItemString(variant_obj, "abandoned")) && PyBool_Check(item)) sv->abandoned = (item == Py_True);
+    if ((item = PyDict_GetItemString(variant_obj, "giant")) && PyBool_Check(item)) sv->giant = (item == Py_True);
+    if ((item = PyDict_GetItemString(variant_obj, "underground")) && PyBool_Check(item)) sv->underground = (item == Py_True);
+    if ((item = PyDict_GetItemString(variant_obj, "airpocket")) && PyBool_Check(item)) sv->airpocket = (item == Py_True);
+    if ((item = PyDict_GetItemString(variant_obj, "basement")) && PyBool_Check(item)) sv->basement = (item == Py_True);
+    if ((item = PyDict_GetItemString(variant_obj, "cracked")) && PyBool_Check(item)) sv->cracked = (item == Py_True);
+    if ((item = PyDict_GetItemString(variant_obj, "size")) && PyLong_Check(item)) sv->size = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "start")) && PyLong_Check(item)) sv->start = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "biome")) && PyLong_Check(item)) sv->biome = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "rotation")) && PyLong_Check(item)) sv->rotation = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "mirror")) && PyLong_Check(item)) sv->mirror = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "x")) && PyLong_Check(item)) sv->x = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "y")) && PyLong_Check(item)) sv->y = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "z")) && PyLong_Check(item)) sv->z = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "sx")) && PyLong_Check(item)) sv->sx = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "sy")) && PyLong_Check(item)) sv->sy = PyLong_AsLong(item);
+    if ((item = PyDict_GetItemString(variant_obj, "sz")) && PyLong_Check(item)) sv->sz = PyLong_AsLong(item);
+    return 0;
+}
+
 static PyObject *Finder_get_structure_pieces(FinderObject *self, PyObject *args) {
     int structType;
     uint64_t seed;
@@ -817,28 +843,9 @@ static PyObject *Finder_get_structure_pieces(FinderObject *self, PyObject *args)
 
     StructureVariant sv = {0};
     if (variant_obj && variant_obj != Py_None) {
-        if (!PyDict_Check(variant_obj)) {
-            PyErr_SetString(PyExc_TypeError, "variant must be a dict or None");
+        if (parse_structure_variant(variant_obj, &sv) < 0) {
             return NULL;
         }
-        PyObject *item;
-        if ((item = PyDict_GetItemString(variant_obj, "abandoned")) && PyBool_Check(item)) sv.abandoned = (item == Py_True);
-        if ((item = PyDict_GetItemString(variant_obj, "giant")) && PyBool_Check(item)) sv.giant = (item == Py_True);
-        if ((item = PyDict_GetItemString(variant_obj, "underground")) && PyBool_Check(item)) sv.underground = (item == Py_True);
-        if ((item = PyDict_GetItemString(variant_obj, "airpocket")) && PyBool_Check(item)) sv.airpocket = (item == Py_True);
-        if ((item = PyDict_GetItemString(variant_obj, "basement")) && PyBool_Check(item)) sv.basement = (item == Py_True);
-        if ((item = PyDict_GetItemString(variant_obj, "cracked")) && PyBool_Check(item)) sv.cracked = (item == Py_True);
-        if ((item = PyDict_GetItemString(variant_obj, "size")) && PyLong_Check(item)) sv.size = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "start")) && PyLong_Check(item)) sv.start = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "biome")) && PyLong_Check(item)) sv.biome = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "rotation")) && PyLong_Check(item)) sv.rotation = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "mirror")) && PyLong_Check(item)) sv.mirror = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "x")) && PyLong_Check(item)) sv.x = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "y")) && PyLong_Check(item)) sv.y = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "z")) && PyLong_Check(item)) sv.z = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "sx")) && PyLong_Check(item)) sv.sx = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "sy")) && PyLong_Check(item)) sv.sy = PyLong_AsLong(item);
-        if ((item = PyDict_GetItemString(variant_obj, "sz")) && PyLong_Check(item)) sv.sz = PyLong_AsLong(item);
     } else {
         getVariant(&sv, structType, self->version, seed, posX, posZ, -1);
     }
@@ -1002,6 +1009,107 @@ static PyObject *Finder_generate_loot(FinderObject *self, PyObject *args) {
     return list;
 }
 
+static PyObject *Finder_get_mineshafts(FinderObject *self, PyObject *args) {
+    uint64_t seed;
+    int cx0, cz0, cx1, cz1;
+    int max_count = 1024;
+
+    if (!PyArg_ParseTuple(args, "Kiiii|i", &seed, &cx0, &cz0, &cx1, &cz1, &max_count)) {
+        return NULL;
+    }
+
+    if (self->version < MC_B1_8 || max_count <= 0) {
+        Py_RETURN_NONE;
+    }
+
+    Pos *out = (Pos *)malloc(max_count * sizeof(Pos));
+    if (!out) {
+        return PyErr_NoMemory();
+    }
+
+    int count = getMineshafts(self->version, seed, cx0, cz0, cx1, cz1, out, max_count);
+    int n = count < max_count ? count : max_count;
+    PyObject *list = PyList_New(n);
+    if (!list) {
+        free(out);
+        return PyErr_NoMemory();
+    }
+
+    for (int i = 0; i < n; i++) {
+        PosObject *p = (PosObject *)Pos_new(&PosType, NULL, NULL);
+        if (p) {
+            p->pos = out[i];
+        }
+        PyList_SetItem(list, i, (PyObject *)p);
+    }
+
+    free(out);
+    return list;
+}
+
+static PyObject *Finder_get_house_list(FinderObject *self, PyObject *args) {
+    uint64_t seed;
+    int chunkX, chunkZ;
+
+    if (!PyArg_ParseTuple(args, "Kii", &seed, &chunkX, &chunkZ)) {
+        return NULL;
+    }
+
+    if (self->version < MC_B1_8 || self->version >= MC_1_14) {
+        Py_RETURN_NONE;
+    }
+
+    static const char *house_names[HOUSE_NUM] = {
+        "HouseSmall", "Church", "Library", "WoodHut", "Butcher",
+        "FarmLarge", "FarmSmall", "Blacksmith", "HouseLarge"
+    };
+    int houses[HOUSE_NUM] = {0};
+    getHouseList(houses, seed, chunkX, chunkZ);
+
+    PyObject *dict = PyDict_New();
+    if (!dict) {
+        return PyErr_NoMemory();
+    }
+
+    for (int i = 0; i < HOUSE_NUM; i++) {
+        PyObject *val = PyLong_FromLong(houses[i]);
+        PyDict_SetItemString(dict, house_names[i], val);
+        Py_DECREF(val);
+    }
+
+    return dict;
+}
+
+static PyObject *Finder_nether_fossil_has_ghast(FinderObject *self, PyObject *args) {
+    int chunkX, chunkZ;
+    uint64_t seed;
+    PyObject *variant_obj = NULL;
+
+    if (!PyArg_ParseTuple(args, "iiK|O", &chunkX, &chunkZ, &seed, &variant_obj)) {
+        return NULL;
+    }
+
+    if (self->version < MC_1_21_6) {
+        Py_RETURN_NONE;
+    }
+
+    StructureVariant sv = {0};
+    if (variant_obj && variant_obj != Py_None) {
+        if (parse_structure_variant(variant_obj, &sv) < 0) {
+            return NULL;
+        }
+    } else {
+        getVariant(&sv, Nether_Fossil, self->version, seed, chunkX << 4, chunkZ << 4, -1);
+        BlendedNoise bn;
+        initBlendedNoise(&bn, seed, DIM_NETHER);
+        if (!isViableNetherFossilTerrain(chunkX, chunkZ, &sv, &bn, self->version)) {
+            Py_RETURN_FALSE;
+        }
+    }
+
+    return PyBool_FromLong(netherFossilHasGhast(chunkX, chunkZ, seed, &sv));
+}
+
 static PyMemberDef Finder_members[] = {
     {NULL}  /* Sentinel */
 };
@@ -1032,6 +1140,9 @@ static PyMethodDef Finder_methods[] = {
     {"get_structure_pieces", (PyCFunction)Finder_get_structure_pieces, METH_VARARGS, "Generates 3D structure pieces and chest loot for a structure"},
     {"get_stronghold_loot", (PyCFunction)Finder_get_stronghold_loot, METH_VARARGS, "Generates Stronghold pieces with chest loot and portal room eyes"},
     {"generate_loot", (PyCFunction)Finder_generate_loot, METH_VARARGS, "Generates chest loot items from a loot table and loot seed"},
+    {"get_mineshafts", (PyCFunction)Finder_get_mineshafts, METH_VARARGS, "Finds Mineshaft chunk positions in a chunk range"},
+    {"get_house_list", (PyCFunction)Finder_get_house_list, METH_VARARGS, "Gets pre-1.14 Village house counts for a chunk"},
+    {"nether_fossil_has_ghast", (PyCFunction)Finder_nether_fossil_has_ghast, METH_VARARGS, "Checks whether a Nether Fossil has a dried ghast"},
     {NULL}  /* Sentinel */
 };
 

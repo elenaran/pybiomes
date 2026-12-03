@@ -119,3 +119,16 @@ def test_sample_biome_noise(generator):
     gen_old = Generator(version=MC_1_17_1, flags=0)
     gen_old.apply_seed(seed, DIM_OVERWORLD)
     assert gen_old.sample_biome_noise(0, 64, 0) is None
+
+def test_is_viable_end_city_terrain(generator):
+    from pybiomes.dimensions import DIM_END
+    from pybiomes.versions import MC_1_8_9
+    seed = 1234567890
+    generator.apply_seed(seed, DIM_END)
+
+    assert generator.is_viable_end_city_terrain(0, 1024) is False
+    assert generator.is_viable_end_city_terrain(0, 0) is True
+
+    gen_old = Generator(version=MC_1_8_9, flags=0)
+    gen_old.apply_seed(seed, DIM_END)
+    assert gen_old.is_viable_end_city_terrain(0, 0) is False

@@ -158,6 +158,36 @@ static PyObject *Generator_is_viable_structure_terrain(GeneratorObject *self, Py
     return PyBool_FromLong(ret);
 }
 
+static PyObject *Generator_is_viable_end_city_terrain(GeneratorObject *self, PyObject *args) {
+    int blockX, blockZ;
+    PyObject *sn_obj = NULL;
+
+    if (!PyArg_ParseTuple(args, "ii|O", &blockX, &blockZ, &sn_obj)) {
+        return NULL;
+    }
+
+    if (self->generator.mc < MC_1_9) {
+        Py_RETURN_FALSE;
+    }
+
+    SurfaceNoise sn_storage;
+    SurfaceNoise *sn = NULL;
+
+    if (sn_obj && sn_obj != Py_None) {
+        if (!PyObject_TypeCheck(sn_obj, &SurfaceNoiseType)) {
+            PyErr_SetString(PyExc_TypeError, "Parameter must be a SurfaceNoise object");
+            return NULL;
+        }
+        sn = &((SurfaceNoiseObject *)sn_obj)->noise;
+    } else {
+        initSurfaceNoise(&sn_storage, DIM_END, self->generator.seed);
+        sn = &sn_storage;
+    }
+
+    int ret = isViableEndCityTerrain(&self->generator, sn, blockX, blockZ);
+    return PyBool_FromLong(ret);
+}
+
 static PyObject *Generator_sample_biome_noise(GeneratorObject *self, PyObject *args) {
     int x, y, z;
 
@@ -236,6 +266,7 @@ static PyMethodDef Generator_methods[] = {
     {"gen_biomes", (PyCFunction) Generator_gen_biomes, METH_VARARGS, "Get the biome at the specified location"},
     {"is_viable_structure_pos", (PyCFunction) Generator_is_viable_structure_pos, METH_VARARGS, "Get the biome at the specified location"},
     {"is_viable_structure_terrain", (PyCFunction) Generator_is_viable_structure_terrain, METH_VARARGS, "Checks if the terrain at the position is viable for the structure"},
+    {"is_viable_end_city_terrain", (PyCFunction) Generator_is_viable_end_city_terrain, METH_VARARGS, "Checks if the End terrain at the position is viable for an End City"},
     {"sample_biome_noise", (PyCFunction) Generator_sample_biome_noise, METH_VARARGS, "Samples the 6 climate noise parameters and biome at the specified location"},
     {"map_approx_height", (PyCFunction)Generator_map_approx_height, METH_VARARGS, "Maps an approximation of the Overworld surface height."},
     {NULL}  /* Sentinel */
