@@ -933,21 +933,22 @@ static PyObject *Finder_generate_loot(FinderObject *self, PyObject *args) {
         return NULL;
     }
 
-    LootTableContext *ltc = NULL;
+    const LootTableContext *ltc = NULL;
     if (!init_loot_table_name(&ltc, loot_table, self->version) || !ltc) {
         Py_RETURN_NONE;
     }
 
-    set_loot_seed(ltc, loot_seed);
-    generate_loot(ltc);
+    LootTableState state = {0};
+    set_loot_seed(&state, loot_seed);
+    generate_loot(ltc, &state);
 
-    PyObject *list = PyList_New(ltc->generated_item_count);
+    PyObject *list = PyList_New(state.generated_item_count);
     if (!list) {
         return PyErr_NoMemory();
     }
 
-    for (int i = 0; i < ltc->generated_item_count; i++) {
-        ItemStack is = ltc->generated_items[i];
+    for (int i = 0; i < state.generated_item_count; i++) {
+        ItemStack is = state.generated_items[i];
         PyObject *dict = PyDict_New();
         if (!dict) {
             Py_DECREF(list);
