@@ -149,6 +149,7 @@ PyMODINIT_FUNC PyInit_biomes(PyModuleDef *pybiomes) {
     PyModule_AddIntMacro(mod, pale_garden);                       
     PyModule_AddIntMacro(mod, sulfur_caves);
     PyModule_AddIntMacro(mod, dappled_forest);
+    PyModule_AddIntMacro(mod, ice_caves);
 
     return mod;
 }

@@ -174,13 +174,16 @@ def test_version_gating():
 
 def test_new_constants():
     from pybiomes.structures import Abandoned_Camp, Nether_Fossil, Stronghold
-    from pybiomes.biomes import sulfur_caves, dappled_forest
+    from pybiomes.biomes import sulfur_caves, dappled_forest, ice_caves
+    from pybiomes.versions import MC_26_4, MC_NEWEST
 
     assert isinstance(Abandoned_Camp, int)
     assert isinstance(Nether_Fossil, int)
     assert isinstance(Stronghold, int)
     assert isinstance(sulfur_caves, int)
     assert isinstance(dappled_forest, int)
+    assert isinstance(ice_caves, int)
+    assert MC_NEWEST == MC_26_4
 
 def test_get_structure_salt_config(finder):
     from pybiomes.structures import Ruined_Portal

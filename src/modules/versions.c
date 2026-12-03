@@ -43,6 +43,7 @@ PyMODINIT_FUNC PyInit_versions(PyModuleDef *pybiomes) {
     PyModule_AddIntMacro(mod, MC_26_1);
     PyModule_AddIntMacro(mod, MC_26_2);
     PyModule_AddIntMacro(mod, MC_26_3);
+    PyModule_AddIntMacro(mod, MC_26_4);
     PyModule_AddIntMacro(mod, MC_NEWEST);
 
     return mod;
